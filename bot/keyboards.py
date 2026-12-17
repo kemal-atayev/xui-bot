@@ -74,8 +74,13 @@ def devices_menu(rid: int, current: int, devs: list[dict]) -> InlineKeyboardMark
                   callback_data=f"hw:{rid}:{d['id']}") for d in devs[:10]]
     return kb(
         *grid(dev_btns, 2),
-        [btn(n, str(n)) for n in (1, 2, 3, 5)],
+        [B(text="➕ 1 телефон", callback_data=f"dev+:{rid}:1"),
+         B(text="➕ 2", callback_data=f"dev+:{rid}:2"),
+         B(text="➖ 1", callback_data=f"dev+:{rid}:-1")],
+        [B(text="✏️ Своё число", callback_data=f"devc:{rid}")],
+        [btn(n, f"={n}") for n in (1, 2, 3, 5)],
         [btn(0, "♾ Без лимита")],
+        [B(text="🔐 Happ-ссылка (поделиться)", callback_data=f"link:{rid}")],
         back(f"c:{rid}"),
     )
 

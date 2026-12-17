@@ -17,7 +17,8 @@ from aiogram.types import InlineKeyboardButton as B
 
 from . import devices
 from . import keyboards as K
-from .limits import DAY_MS, LimitError, parse_change, set_expiry, set_traffic, shift_expiry, shift_traffic
+from .limits import (DAY_MS, LimitError, parse_change, set_devices, set_expiry, set_traffic, shift_devices,
+                     shift_expiry, shift_traffic)
 from .links import qr_png
 from .xui import XUI, XUIError
 
@@ -33,6 +34,7 @@ class Change(StatesGroup):
     """Ждём от админа своё число для клиента rid."""
     days = State()
     gb = State()
+    dev = State()
     name = State()
     note = State()
 
@@ -305,9 +307,9 @@ async def traffic_custom(cb: CallbackQuery, state: FSMContext) -> None:
                K.kb(K.back(f"c:{rid}", "❌ Отмена")))
 
 
-# ---------- своё число (срок и трафик) ----------
+# ---------- своё число (срок, трафик, телефоны) ----------
 
-@router.message(StateFilter(Change.days, Change.gb), F.text)
+@router.message(StateFilter(Change.days, Change.gb, Change.dev), F.text)
 async def change_typed(msg: Message, state: FSMContext, xui: XUI) -> None:
     rid = (await state.get_data())["rid"]
     parsed = parse_change(msg.text)
@@ -315,8 +317,13 @@ async def change_typed(msg: Message, state: FSMContext, xui: XUI) -> None:
         await msg.answer("⚠️ Нужно целое число, например <code>80</code>, <code>-20</code> или <code>+15</code>:",
                          reply_markup=K.kb(K.back(f"c:{rid}", "❌ Отмена")))
         return
-    apply = apply_term if await state.get_state() == Change.days.state else apply_traffic
+    st = await state.get_state()
     await state.clear()
+    if st == Change.dev.state:
+        text, markup = await devices_view(xui, rid, await apply_devices(xui, rid, *parsed))
+        await msg.answer(text, reply_markup=markup, disable_web_page_preview=True)
+        return
+    apply = apply_term if st == Change.days.state else apply_traffic
     note = await apply(xui, rid, *parsed)
     text, markup = await card(xui, rid, note)
     await msg.answer(text, reply_markup=markup)
@@ -478,23 +485,74 @@ async def announce_clear(cb: CallbackQuery, xui: XUI) -> None:
 
 # ---------- устройства ----------
 
-@router.callback_query(F.data.startswith("dev:"))
-async def devices_ask(cb: CallbackQuery, xui: XUI) -> None:
-    rid = rid_of(cb.data)
+async def devices_view(xui: XUI, rid: int, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     c = await xui.client(rid)
     limit = c.get("limitHwid") or 0
     is_online = c["email"] in set(await xui.onlines())
     devs = await devices.hwids(xui, c["email"])
     used = sum(1 for d in devs if not d.get("blocked"))
+    free = f" · свободно: {max(0, limit - used)}" if limit else ""
     text = (f"📱 Устройства <b>{html.escape(c['email'])}</b>\n"
-            f"Лимит телефонов: {limit or '♾'} · зарегистрировано: {used}\n\n"
+            f"Лимит телефонов: {limit or '♾'} · зарегистрировано: {used}{free}\n\n"
             + await devices.block(xui, c["email"], online=is_online) + f"\n\n{devices.NOTE}")
     if limit and used > limit:
         text += (f"\n\n⚠️ Телефонов больше лимита: они зарегистрировались раньше. "
                  "Нажми на лишний телефон → 🗑 Убрать из подписки.")
     if devs:
         text += "\n\n⚙️ Нажми на устройство, чтобы убрать или заблокировать именно его."
-    await edit(cb, clip(text + f"\n\n{LIMIT_HELP}\nСколько телефонов разрешить?"), K.devices_menu(rid, limit, devs))
+    text += (f"\n\n{LIMIT_HELP}\n<b>➕ Добавить телефон</b> — лимит вырастет, и новый телефон "
+             "(в том числе тот, с кем поделились Happ-ссылкой) заработает после обновления подписки в Happ.")
+    if note:
+        text = f"{note}\n\n{text}"
+    return clip(text), K.devices_menu(rid, limit, devs)
+
+
+async def apply_devices(xui: XUI, rid: int, sign: str, n: int) -> str:
+    """sign «+»/«-» — добавить/убрать n телефонов, «» — поставить ровно n. Возвращает итог."""
+    c = await xui.client(rid)
+    cur = c.get("limitHwid") or 0
+    try:
+        new = shift_devices(cur, n if sign == "+" else -n) if sign else set_devices(n)
+    except LimitError as e:
+        return f"⚠️ {e}"
+    used = sum(1 for d in await devices.hwids(xui, c["email"]) if not d.get("blocked"))
+    if new < used:
+        # панель сама удаляет телефоны сверх нового лимита — не даём случайно отключить чужой телефон
+        return (f"⚠️ Сейчас зарегистрировано {used} тел., лимит {new} отключил бы лишние. "
+                "Сначала нажми на ненужный телефон → 🗑 Убрать из подписки, потом уменьшай лимит.")
+    # limitIp работает только через fail2ban (он выключен) и банит IP — оставляем лимит только по телефонам
+    await xui.update_client(c["email"], {"limitHwid": new, "limitIp": 0})
+    log.info("Лимит телефонов %s: %s → %s", c["email"], cur, new)
+    note = f"✅ Лимит телефонов: {cur or '♾'} → <b>{new}</b>"
+    if cur and new > cur:
+        note += (f"\nМожно подключить ещё {new - cur} тел. Отправь Happ-ссылку (🔐 ниже), "
+                 "а если телефон уже получил отказ — пусть обновит подписку в Happ (потянуть список вниз).")
+    return note
+
+
+@router.callback_query(F.data.startswith("dev:"))
+async def devices_ask(cb: CallbackQuery, xui: XUI, state: FSMContext) -> None:
+    await state.clear()
+    text, markup = await devices_view(xui, rid_of(cb.data))
+    await edit(cb, text, markup)
+
+
+@router.callback_query(F.data.startswith("dev+:"))
+async def devices_shift(cb: CallbackQuery, xui: XUI) -> None:
+    _, rid, n = cb.data.split(":")
+    rid, n = int(rid), int(n)
+    note = await apply_devices(xui, rid, "+" if n > 0 else "-", abs(n))
+    text, markup = await devices_view(xui, rid, note)
+    await edit(cb, text, markup)
+
+
+@router.callback_query(F.data.startswith("devc:"))
+async def devices_custom(cb: CallbackQuery, state: FSMContext) -> None:
+    rid = rid_of(cb.data)
+    await state.set_state(Change.dev)
+    await state.update_data(rid=rid)
+    await edit(cb, "✏️ Напиши число телефонов:\n<code>+2</code> — добавить 2\n<code>-1</code> — убрать 1\n"
+                   "<code>4</code> — разрешить ровно 4", K.kb(K.back(f"dev:{rid}", "❌ Отмена")))
 
 
 # ---------- отключить одно устройство ----------
@@ -577,11 +635,15 @@ async def hwid_unblock(cb: CallbackQuery, xui: XUI) -> None:
 async def devices_do(cb: CallbackQuery, xui: XUI) -> None:
     _, rid, n = cb.data.split(":")
     rid, n = int(rid), int(n)
-    c = await xui.client(rid)
-    # limitIp работает только через fail2ban (он выключен) и банит IP — оставляем лимит только по телефонам
-    await xui.update_client(c["email"], {"limitHwid": n, "limitIp": 0})
-    log.info("Лимит телефонов %s: %s", c["email"], n)
-    await render_card(cb, xui, rid, f"✅ Лимит телефонов: {n or '♾'}")
+    if n:
+        note = await apply_devices(xui, rid, "", n)
+    else:
+        c = await xui.client(rid)
+        await xui.update_client(c["email"], {"limitHwid": 0, "limitIp": 0})
+        log.info("Лимит телефонов %s: без лимита", c["email"])
+        note = "✅ Лимит телефонов: ♾ без лимита"
+    text, markup = await devices_view(xui, rid, note)
+    await edit(cb, text, markup)
 
 
 @router.callback_query(F.data == "ipcheck")  # кнопка из старых сообщений

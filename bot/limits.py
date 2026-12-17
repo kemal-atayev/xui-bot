@@ -65,3 +65,25 @@ def set_expiry(cur: int, days: int, now: int) -> int:
     if not 1 <= days <= MAX_DAYS:
         raise LimitError(f"Срок — от 1 до {MAX_DAYS} дней")
     return -days * DAY_MS if cur < 0 else now + days * DAY_MS
+
+
+MAX_DEVICES = 50
+
+
+def shift_devices(cur: int, delta: int) -> int:
+    """Новый лимит телефонов. cur == 0 — без лимита."""
+    if not cur:
+        raise LimitError("У клиента без лимита. Чтобы ограничить, выбери число или нажми «✏️ Своё»")
+    new = cur + delta
+    # 0 панель понимает как «без лимита», поэтому меньше 1 нельзя
+    if new < 1:
+        raise LimitError(f"Нельзя убрать {-delta}: сейчас разрешено всего {cur}")
+    if new > MAX_DEVICES:
+        raise LimitError(f"Слишком много: максимум {MAX_DEVICES} телефонов")
+    return new
+
+
+def set_devices(n: int) -> int:
+    if not 1 <= n <= MAX_DEVICES:
+        raise LimitError(f"Лимит — от 1 до {MAX_DEVICES} телефонов")
+    return n
