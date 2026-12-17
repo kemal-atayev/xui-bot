@@ -96,9 +96,33 @@ HAPP_HINT = ("📲 Как добавить: скопируй ссылку → Ha
              "или отсканируй QR в Happ. Ключ внутри зашифрован и открывается только в Happ.")
 
 
+async def phones_count(xui: XUI, c: dict) -> tuple[int, int]:
+    """(лимит телефонов, сколько уже занято). Лимит 0 — без лимита."""
+    devs = await devices.hwids(xui, c["email"])
+    return c.get("limitHwid") or 0, sum(1 for d in devs if not d.get("blocked"))
+
+
+async def phones_text(xui: XUI, c: dict) -> str:
+    """Строка для карточки: сколько телефонов можно, сколько занято, сколько свободно."""
+    limit, used = await phones_count(xui, c)
+    if not limit:
+        return f"📱 Телефоны: подключено {used} · лимит ♾"
+    free = limit - used
+    line = f"📱 Телефоны: занято <b>{used} из {limit}</b> · свободно <b>{max(0, free)}</b>"
+    if free <= 0:
+        line += "\n⚠️ Мест нет: новый телефон не подключится. 📱 Устройства → ➕ 1 телефон"
+    return line
+
+
 async def send_link(target: Message, xui: XUI, c: dict, title: str, with_qr: bool) -> None:
     """Выдаём только зашифрованную Happ-ссылку на подписку: голую vless:// бот больше не показывает."""
     link = await xui.happ_link(c["id"])
+    limit, used = await phones_count(xui, c)
+    if limit and used >= limit:
+        title += (f"\n⚠️ Мест нет (занято {used} из {limit}): новый телефон по этой ссылке не подключится. "
+                  "Сначала 📱 Устройства → ➕ 1 телефон.")
+    elif limit:
+        title += f"\n📱 Свободно мест: {limit - used} из {limit}"
     text = f"{title}\n\n<code>{html.escape(link)}</code>\n\n{HAPP_HINT}"
     if not with_qr:
         await target.answer(text, disable_web_page_preview=True)
@@ -174,7 +198,7 @@ async def card(xui: XUI, rid: int, note: str = "") -> tuple[str, InlineKeyboardM
         f"Трафик: {fmt_bytes(used)} / {fmt_bytes(total) if total else '♾'}"
         f"  (⬆️ {fmt_bytes(t.get('up', 0))} ⬇️ {fmt_bytes(t.get('down', 0))})\n"
         f"Срок: {fmt_expiry(c.get('expiryTime', 0))}\n"
-        f"Телефонов: {c.get('limitHwid') or '♾'}"
+        + await phones_text(xui, c)
     )
     return text, K.client_menu(rid, c.get("enable", True))
 
