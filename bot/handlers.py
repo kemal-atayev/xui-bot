@@ -98,8 +98,7 @@ HAPP_HINT = ("📲 Как добавить: скопируй ссылку → Ha
 
 async def phones_count(xui: XUI, c: dict) -> tuple[int, int]:
     """(лимит телефонов, сколько уже занято). Лимит 0 — без лимита."""
-    devs = await devices.hwids(xui, c["email"])
-    return c.get("limitHwid") or 0, sum(1 for d in devs if not d.get("blocked"))
+    return c.get("limitHwid") or 0, len(await devices.active(xui, c["email"]))
 
 
 async def phones_text(xui: XUI, c: dict) -> str:
@@ -513,8 +512,8 @@ async def devices_view(xui: XUI, rid: int, note: str = "") -> tuple[str, InlineK
     c = await xui.client(rid)
     limit = c.get("limitHwid") or 0
     is_online = c["email"] in set(await xui.onlines())
-    devs = await devices.hwids(xui, c["email"])
-    used = sum(1 for d in devs if not d.get("blocked"))
+    devs = await devices.active(xui, c["email"])
+    used = len(devs)
     free = f" · свободно: {max(0, limit - used)}" if limit else ""
     text = (f"📱 Устройства <b>{html.escape(c['email'])}</b>\n"
             f"Лимит телефонов: {limit or '♾'} · зарегистрировано: {used}{free}\n\n"
@@ -523,7 +522,7 @@ async def devices_view(xui: XUI, rid: int, note: str = "") -> tuple[str, InlineK
         text += (f"\n\n⚠️ Телефонов больше лимита: они зарегистрировались раньше. "
                  "Нажми на лишний телефон → 🗑 Убрать из подписки.")
     if devs:
-        text += "\n\n⚙️ Нажми на устройство, чтобы убрать или заблокировать именно его."
+        text += "\n\n⚙️ Нажми на устройство, чтобы убрать или заблокировать именно его. Заблокированные из списка пропадают."
     text += (f"\n\n{LIMIT_HELP}\n<b>➕ Добавить телефон</b> — лимит вырастет, и новый телефон "
              "(в том числе тот, с кем поделились Happ-ссылкой) заработает после обновления подписки в Happ.")
     if note:
@@ -539,7 +538,7 @@ async def apply_devices(xui: XUI, rid: int, sign: str, n: int) -> str:
         new = shift_devices(cur, n if sign == "+" else -n) if sign else set_devices(n)
     except LimitError as e:
         return f"⚠️ {e}"
-    used = sum(1 for d in await devices.hwids(xui, c["email"]) if not d.get("blocked"))
+    used = len(await devices.active(xui, c["email"]))
     if new < used:
         # панель сама удаляет телефоны сверх нового лимита — не даём случайно отключить чужой телефон
         return (f"⚠️ Сейчас зарегистрировано {used} тел., лимит {new} отключил бы лишние. "
@@ -620,17 +619,19 @@ async def hwid_block(cb: CallbackQuery, xui: XUI) -> None:
         await edit(cb, "⚠️ Устройство не найдено — обнови список", K.kb(K.back(f"dev:{rid}")))
         return
     await xui.block_hwid(c["email"], hid, True)
+    # В списках устройства больше не будет, поэтому вернуть его можно кнопкой под этим сообщением
+    markup = K.kb([B(text="↩️ Разблокировать", callback_data=f"hwu!:{rid}:{hid}")], K.back(f"dev:{rid}"))
     log.info("Заблокировано устройство %s (id %s) у %s", d.get("deviceModel"), hid, c["email"])
     if not rotate:
         await edit(cb, f"🚫 {devices.label(d)} заблокировано для подписки.\n"
-                       "Уже скачанный ключ на нём продолжит работать.", K.kb(K.back(f"dev:{rid}")))
+                       "Уже скачанный ключ на нём продолжит работать.", markup)
         return
     # Сначала запрет, потом новый ключ: иначе устройство успело бы скачать новый ключ
     await xui.update_client(c["email"], {"id": str(uuid.uuid4())})
     log.info("UUID изменён: %s", c["email"])
     await edit(cb, f"🚫 {devices.label(d)} отключено: подписка запрещена, ключ сменён.\n\n"
                    "Остальным устройствам клиента нужно обновить подписку в Happ (потянуть список вниз) — "
-                   "Happ-ссылка у них та же.", K.kb(K.back(f"dev:{rid}")))
+                   "Happ-ссылка у них та же.", markup)
 
 
 @router.callback_query(F.data.startswith("hwd!:"))

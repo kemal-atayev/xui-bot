@@ -103,6 +103,11 @@ async def find(xui: XUI, email: str, hwid_id: int) -> dict | None:
     return next((d for d in await hwids(xui, email) if d.get("id") == hwid_id), None)
 
 
+async def active(xui: XUI, email: str) -> list[dict]:
+    """Устройства без заблокированных: в списках бота заблокированные не показываем."""
+    return [d for d in await hwids(xui, email) if not d.get("blocked")]
+
+
 def label(d: dict) -> str:
     fp = str(d.get("fingerprint") or "")
     return (title(d)
@@ -120,7 +125,7 @@ async def ips(xui: XUI, email: str) -> list:
 
 async def block(xui: XUI, email: str, *, online: bool) -> str:
     """Текстовый блок про устройства клиента для Telegram."""
-    devs, addr = await hwids(xui, email), await ips(xui, email)
+    devs, addr = await active(xui, email), await ips(xui, email)
     parts = []
     if online:
         parts.append("🟢 <b>Сейчас онлайн</b>"
@@ -129,7 +134,7 @@ async def block(xui: XUI, email: str, *, online: bool) -> str:
         parts.append(f"Устройства ({len(devs)}):\n" + "\n".join(device_line(d) for d in devs[:MAX_SHOWN])
                      + (f"\n…и ещё {len(devs) - MAX_SHOWN}" if len(devs) > MAX_SHOWN else ""))
     else:
-        parts.append("Устройства не видны: клиент не подключался через подписку Happ")
+        parts.append("Активных устройств не видно: клиент не подключался через подписку Happ или они заблокированы")
     return "\n".join(parts)
 
 

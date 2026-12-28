@@ -12,6 +12,7 @@ from bot.config import load_config
 from bot.handlers import router
 from bot.monitor import Monitor
 from bot.monitor import router as monitor_router
+from bot.pin import PinGuard
 from bot.wizard import router as wizard_router
 from bot.xui import XUI
 
@@ -30,6 +31,9 @@ async def main() -> None:
     guard = AdminOnly(cfg.admin_ids)
     dp.message.outer_middleware(guard)
     dp.callback_query.outer_middleware(guard)
+    pin = PinGuard()  # после проверки ID: создавать и менять — только по PIN
+    dp.message.outer_middleware(pin)
+    dp.callback_query.outer_middleware(pin)
     dp.include_router(wizard_router)
     dp.include_router(router)
     dp.include_router(monitor_router)

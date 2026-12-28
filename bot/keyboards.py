@@ -22,6 +22,7 @@ def main_menu() -> InlineKeyboardMarkup:
          B(text="🔁 Перезапуск Xray", callback_data="restart?")],
         [B(text="📢 Объявление в Happ", callback_data="ann"),
          B(text="🚨 Тревоги", callback_data="al")],
+        [B(text="🔒 PIN-код", callback_data="pin:menu")],
     )
 
 
@@ -69,7 +70,7 @@ def traffic_menu(rid: int) -> InlineKeyboardMarkup:
 def devices_menu(rid: int, current: int, devs: list[dict]) -> InlineKeyboardMarkup:
     def btn(n: int, text: str) -> B:
         return B(text=("✅ " if n == current else "") + text, callback_data=f"dev!:{rid}:{n}")
-    dev_btns = [B(text=f"{'🚫' if d.get('blocked') else '⚙️'} {title(d, html_ok=False)}"
+    dev_btns = [B(text=f"⚙️ {title(d, html_ok=False)}"
                        f" · {str(d.get('fingerprint') or d['id'])[:4]}"[:60],
                   callback_data=f"hw:{rid}:{d['id']}") for d in devs[:10]]
     return kb(

@@ -1,10 +1,14 @@
 """Загрузка настроек из .env"""
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Изменяемое состояние: на сервере /var/lib/xui-bot (systemd StateDirectory), локально — data/
+STATE_DIR = Path(os.getenv("STATE_DIRECTORY") or Path(__file__).resolve().parent.parent / "data")
 
 
 def _required(name: str) -> str:

@@ -15,10 +15,8 @@ import asyncio
 import html
 import json
 import logging
-import os
 import time
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import httpx
 from aiogram import Bot, F, Router
@@ -28,7 +26,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from . import devices
 from . import keyboards as K
-from .config import Config
+from .config import STATE_DIR, Config
 from .handlers import clip, edit, fmt_bytes
 from .limits import DAY_MS, GB
 from .xui import XUI
@@ -40,7 +38,7 @@ INTERVAL = 300                # проверка раз в 5 минут
 ACTIVE_DAYS = 3               # устройство считается живым, если обновляло подписку за 3 дня
 HIGH = 90                     # % процессора / памяти / диска
 MUTE = 86400                  # «не напоминать 24 ч»
-STATE_FILE = Path(os.getenv("STATE_DIRECTORY") or Path(__file__).resolve().parent.parent / "data") / "alerts.json"
+STATE_FILE = STATE_DIR / "alerts.json"
 CHECK_HOST = "https://check-host.net"
 
 TOGGLES = [  # ключ, текст кнопки
