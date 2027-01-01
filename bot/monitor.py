@@ -3,6 +3,7 @@
 Что ловим:
   * ключ раздали — у клиента больше устройств (из подписки Happ), чем разрешено;
   * новое устройство у клиента;
+  * ключом пользуются мимо подписки: живых подключений из разных сетей больше, чем телефонов;
   * много трафика за час (обычно торренты — из-за них жалобы хостеру);
   * похоже на блокировку IP — онлайн резко упал до нуля и держится, а Xray работает;
     по желанию проверяем доступность сервера из выбранной страны через check-host.net;
@@ -44,6 +45,7 @@ CHECK_HOST = "https://check-host.net"
 TOGGLES = [  # ключ, текст кнопки
     ("limit", "Ключ раздали (устройств больше лимита)"),
     ("newdev", "Новое устройство у клиента"),
+    ("leak", "Ключ работает на лишнем телефоне"),
     ("traffic", "Много трафика за час"),
     ("block", "Похоже на блокировку IP"),
     ("server", "Проблемы с сервером"),
@@ -227,6 +229,23 @@ class Monitor:
             else:
                 self.s["limcnt"].pop(key, None)
 
+            # ключ достали из подписки: телефон без регистрации лимит не видит, но видны его подключения.
+            # Две проверки подряд, чтобы не пугать, когда телефон переходит с Wi-Fi на мобильную сеть.
+            phones = sum(not d.get("blocked") for d in devs)
+            nets = devices.live_networks(await devices.ips(self.xui, email)) if phones else {}
+            if self._twice(f"leak:{key}", len(nets) > phones) and self.conf["leak"]:
+                where = "\n".join(f"• <code>{html.escape(ip)}</code>" for ip in list(nets.values())[:8])
+                await self.alert(
+                    f"leak:{rid}",
+                    f"🕵️ <b>{html.escape(email)}</b>: подключений из разных сетей {len(nets)}, "
+                    f"а телефонов в подписке {phones}\n"
+                    "Возможно, ключ работает на чужом телефоне мимо лимита.\n\n"
+                    f"{where}\n\n"
+                    "Бывает и без чужих: один телефон сразу в Wi-Fi и мобильной сети. Если повторяется, "
+                    "смени ключ: своим останется обновить подписку в Happ.",
+                    [_client_row(rid), [B(text="🔄 Сменить ключ", callback_data=f"uuid?:{rid}")]],
+                    cooldown=6 * 3600)
+
             # трафик за последний час
             t = c.get("traffic") or {}
             used = t.get("up", 0) + t.get("down", 0)
@@ -245,6 +264,8 @@ class Monitor:
         for part in ("known", "limcnt", "samples"):  # удалённые клиенты
             for key in set(self.s[part]) - alive:
                 del self.s[part][key]
+        for key in [k for k in self.s["fails"] if k.startswith("leak:") and k[len("leak:"):] not in alive]:
+            del self.s["fails"][key]
 
     # ---------- похоже на блокировку ----------
 

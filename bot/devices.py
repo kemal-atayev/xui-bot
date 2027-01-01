@@ -6,8 +6,10 @@
 а «был на связи» — это время последнего обновления подписки, а не VPN-трафика.
 """
 import html
+import ipaddress
 import logging
 import time
+from datetime import datetime
 from pathlib import Path
 
 from .xui import XUI, XUIError
@@ -121,6 +123,25 @@ async def ips(xui: XUI, email: str) -> list:
         log.warning("Не удалось получить IP %s: %s", email, e)
         return []
     return items if isinstance(items, list) else []
+
+
+def live_networks(items: list, window: int = 180) -> dict[str, str]:
+    """Сети, откуда клиент подключался за последние window секунд: {сеть: один из её IP}.
+
+    Мобильный оператор часто меняет последние цифры адреса, поэтому считаем /24 (IPv6 — /64), а не каждый IP.
+    Время панель отдаёт в часовом поясе сервера, бот работает там же.
+    """
+    out = {}
+    for x in items:
+        try:
+            at = datetime.strptime(x["time"], "%Y-%m-%d %H:%M:%S").timestamp()
+            ip = ipaddress.ip_address(x["ip"])
+        except (KeyError, TypeError, ValueError):  # старый формат без времени: не знаем, живое ли
+            continue
+        if time.time() - at <= window:
+            net = ipaddress.ip_network(f"{ip}/{24 if ip.version == 4 else 64}", strict=False)
+            out.setdefault(str(net), str(ip))
+    return out
 
 
 async def block(xui: XUI, email: str, *, online: bool) -> str:
