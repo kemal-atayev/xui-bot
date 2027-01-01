@@ -7,6 +7,7 @@ import time
 import uuid
 from datetime import datetime
 
+import httpx
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart, StateFilter
@@ -526,7 +527,7 @@ async def devices_view(xui: XUI, rid: int, note: str = "") -> tuple[str, InlineK
             + await devices.block(xui, c["email"], online=is_online) + f"\n\n{devices.NOTE}")
     if limit and used > limit:
         text += (f"\n\n⚠️ Телефонов больше лимита: они зарегистрировались раньше. "
-                 "Нажми на лишний телефон → 🗑 Убрать из подписки.")
+                 "Нажми на лишний телефон → 🗑 Убрать.")
     if devs:
         text += "\n\n⚙️ Нажми на устройство, чтобы убрать или заблокировать именно его. Заблокированные из списка пропадают."
     text += (f"\n\n{LIMIT_HELP}\n<b>➕ Добавить телефон</b> — лимит вырастет, и новый телефон "
@@ -548,7 +549,7 @@ async def apply_devices(xui: XUI, rid: int, sign: str, n: int) -> str:
     if new < used:
         # панель сама удаляет телефоны сверх нового лимита — не даём случайно отключить чужой телефон
         return (f"⚠️ Сейчас зарегистрировано {used} тел., лимит {new} отключил бы лишние. "
-                "Сначала нажми на ненужный телефон → 🗑 Убрать из подписки, потом уменьшай лимит.")
+                "Сначала нажми на ненужный телефон → 🗑 Убрать, потом уменьшай лимит.")
     # limitIp работает только через fail2ban (он выключен) и банит IP — оставляем лимит только по телефонам
     await xui.update_client(c["email"], {"limitHwid": new, "limitIp": 0})
     log.info("Лимит телефонов %s: %s → %s", c["email"], cur, new)
@@ -603,11 +604,11 @@ async def hwid_ask(cb: CallbackQuery, xui: XUI) -> None:
     if d.get("blocked"):
         text += "🚫 Устройство заблокировано: подписку оно не получает."
     else:
-        text += ("<b>🗑 Убрать из подписки</b> — освобождает место под лимитом. Подписку этот телефон "
-                 "больше не получит, если места нет, а при обновлении Happ заменит сервер на нерабочий. "
-                 "Если место свободно, телефон сможет зарегистрироваться снова — тогда лучше 🚫.\n\n"
-                 "<b>🚫 Отключить</b> — устройству запрещается подписка, и клиенту выдаётся новый ключ (UUID). "
-                 "Старый ключ сразу перестаёт работать, поэтому на этом устройстве VPN отключится.\n"
+        text += ("Обе кнопки выдают клиенту новый ключ, поэтому скачанный старый перестаёт работать.\n\n"
+                 "<b>🗑 Убрать</b> — для своего старого телефона: освобождает место под лимитом. Пока место "
+                 "свободно, этот телефон может зарегистрироваться снова.\n\n"
+                 "<b>🚫 Отключить</b> — для чужого или потерянного: вернуться он не сможет, "
+                 "пока ты его не разблокируешь.\n\n"
                  "⚠️ Остальным устройствам клиента нужно обновить подписку в Happ (потянуть список вниз), "
                  "иначе у них тоже пропадёт VPN. У кого ключ вставлен ссылкой vless://, тем нужна новая ссылка.")
     await edit(cb, text, K.hwid_menu(rid, hid, bool(d.get("blocked"))))
@@ -638,13 +639,25 @@ async def hwid_block(cb: CallbackQuery, xui: XUI) -> None:
 
 @router.callback_query(F.data.startswith("hwd!:"))
 async def hwid_delete(cb: CallbackQuery, xui: XUI) -> None:
+    if not cb.data.endswith(":1"):  # кнопка из старых сообщений ключ не меняла: без предупреждения не меняем
+        await cb.answer("Кнопка устарела. Открой 📱 Устройства → телефон → 🗑 Убрать", show_alert=True)
+        return
     rid, hid = hw_ids(cb.data)
     c = await xui.client(rid)
     d = await devices.find(xui, c["email"], hid)
+    name = devices.label(d) if d else "Устройство"
     await xui.delete_hwid(c["email"], hid)
     log.info("Убрано из подписки устройство id %s у %s", hid, c["email"])
-    await edit(cb, f"🗑 {devices.label(d) if d else 'Устройство'} убрано из подписки, место освободилось.",
-               K.kb(K.back(f"dev:{rid}")))
+    try:
+        await xui.update_client(c["email"], {"id": str(uuid.uuid4())})
+    except (XUIError, httpx.HTTPError) as e:
+        log.warning("Ключ %s не сменён: %s", c["email"], e)
+        await edit(cb, f"⚠️ {name} убрано из подписки, но ключ сменить не удалось: на нём VPN ещё может работать.",
+                   K.kb([B(text="🔄 Сменить ключ", callback_data=f"uuid?:{rid}")], K.back(f"dev:{rid}")))
+        return
+    await edit(cb, f"🗑 {name} убрано: место освободилось, ключ сменён.\n\n"
+                   "Остальным устройствам клиента нужно обновить подписку в Happ (потянуть список вниз) — "
+                   "Happ-ссылка у них та же.", K.kb(K.back(f"dev:{rid}")))
 
 
 @router.callback_query(F.data.startswith("hwu!:"))
