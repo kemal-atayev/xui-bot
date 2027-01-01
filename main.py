@@ -33,7 +33,7 @@ async def main() -> None:
     guard = AdminOnly(cfg.admin_ids, intruders)
     dp.message.outer_middleware(guard)
     dp.callback_query.outer_middleware(guard)
-    pin = PinGuard()  # после проверки ID: создавать и менять — только по PIN
+    pin = PinGuard()  # после проверки ID: всё, даже меню, — только по PIN
     dp.message.outer_middleware(pin)
     dp.callback_query.outer_middleware(pin)
     dp.include_router(auth_router)

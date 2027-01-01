@@ -1,9 +1,8 @@
-"""🔒 PIN-код: смотреть можно свободно, а создавать и менять — только после ввода PIN.
+"""🔒 PIN-код: без него бот не показывает и не меняет ничего, даже меню.
 
 Защищает, если телефон с открытым Telegram попал в чужие руки. PIN вводится кнопками,
 чтобы цифры не оставались в переписке. На диске лежит только хеш с солью.
 
-Правило «закрыто всё, что не разрешено»: новая кнопка потребует PIN сама, пока её не добавят в VIEW.
 Забытый PIN сбрасывается только на сервере: удалить pin.json (см. README).
 """
 import hashlib
@@ -27,15 +26,9 @@ log = logging.getLogger(__name__)
 
 PIN_FILE = STATE_DIR / "pin.json"
 LENGTH = 4
-IDLE = 600          # PIN снова нужен через 10 минут без изменений
+IDLE = 600          # PIN снова нужен через 10 минут без действий
 MAX_FAILS = 5       # столько ошибок подряд —
 LOCK = 900          # — и пауза 15 минут
-
-# Кнопки, которые только показывают
-VIEW = {"menu", "online", "clients", "status", "ipcheck", "nc:cancel",
-        "al", "al:set", "al:noop", "al:cc", "al:sum", "al:reach"}
-VIEW_PREFIX = ("c:", "dev:", "hw:")
-FREE_COMMANDS = {"/start", "/cancel"}
 
 Handler = Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]]
 
@@ -98,19 +91,10 @@ class Entry:
     pad: Message | None = None
 
 
-def _needs_pin(event: TelegramObject, data: dict[str, Any]) -> bool:
-    if isinstance(event, CallbackQuery):
-        d = event.data or ""
-        return not (d in VIEW or d.startswith(VIEW_PREFIX))
-    if isinstance(event, Message):  # текст меняет что-то, только если бот его ждёт
-        return data.get("raw_state") is not None and (event.text or "").strip() not in FREE_COMMANDS
-    return True
-
-
 class PinGuard(BaseMiddleware):
     def __init__(self) -> None:
         self.store = PinStore()
-        self.last: dict[int, float] = {}     # админ -> время последнего изменения
+        self.last: dict[int, float] = {}     # админ -> время последнего действия
         self.entries: dict[int, Entry] = {}
 
     def unlocked(self, uid: int) -> bool:
@@ -120,15 +104,13 @@ class PinGuard(BaseMiddleware):
         uid = data["event_from_user"].id
         if isinstance(event, CallbackQuery) and (event.data or "").startswith("pin:"):
             return await self.on_button(uid, event)
-        if not _needs_pin(event, data):
-            return await handler(event, data)
         if self.unlocked(uid):
             self.last[uid] = time.monotonic()
             return await handler(event, data)
         if self.store.is_set:
             entry = Entry("check", "🔒 Введи PIN-код, чтобы продолжить")
         else:
-            entry = Entry("new", "🔑 Сначала придумай PIN-код.\nБез него нельзя будет ничего создать или изменить")
+            entry = Entry("new", "🔑 Сначала придумай PIN-код.\nБез него бот ничего не покажет и не изменит")
         entry.resume = (handler, event, data)
         await self.ask(uid, event, entry)
 
@@ -198,15 +180,14 @@ class PinGuard(BaseMiddleware):
             status, rows = "не задан", [[B(text="🔑 Придумать PIN", callback_data="pin:set")]]
         else:
             rows = [[B(text="🔑 Сменить PIN", callback_data="pin:set")]]
-            status = "🔒 изменения закрыты"
+            status = "🔒 бот закрыт"
             if self.unlocked(uid):
-                status = "🔓 введён, изменения открыты"
+                status = "🔓 введён, бот открыт"
                 rows.insert(0, [B(text="🔒 Закрыть сейчас", callback_data="pin:lock")])
         await self._edit(cb.message,
                          f"🔒 <b>PIN-код</b>: {status}\n\n"
-                         "Смотреть клиентов и статус можно без PIN. Чтобы создать, изменить, удалить "
-                         f"или получить Happ-ссылку, нужен PIN. Через {IDLE // 60} минут без изменений "
-                         "бот спросит его снова.", K.kb(*rows, K.back()))
+                         "Без PIN бот не открывает ничего, даже меню и список клиентов. "
+                         f"Через {IDLE // 60} минут без действий бот спросит его снова.", K.kb(*rows, K.back()))
         await cb.answer()
 
     async def on_pad(self, uid: int, cb: CallbackQuery, cmd: str) -> None:
