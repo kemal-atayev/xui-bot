@@ -639,7 +639,7 @@ async def hwid_block(cb: CallbackQuery, xui: XUI) -> None:
 
 @router.callback_query(F.data.startswith("hwd!:"))
 async def hwid_delete(cb: CallbackQuery, xui: XUI) -> None:
-    if not cb.data.endswith(":1"):  # кнопка из старых сообщений ключ не меняла: без предупреждения не меняем
+    if cb.data.count(":") != 3:  # кнопка из старых сообщений ключ не меняла: без предупреждения не меняем
         await cb.answer("Кнопка устарела. Открой 📱 Устройства → телефон → 🗑 Убрать", show_alert=True)
         return
     rid, hid = hw_ids(cb.data)
