@@ -7,7 +7,8 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.types import ErrorEvent
 
-from bot.auth import AdminOnly
+from bot.auth import AdminOnly, Intruders
+from bot.auth import router as auth_router
 from bot.config import load_config
 from bot.handlers import router
 from bot.monitor import Monitor
@@ -26,14 +27,16 @@ async def main() -> None:
     xui = XUI(cfg.xui_url, cfg.xui_api_token, cfg.xui_verify_ssl)
 
     monitor = Monitor(bot, xui, cfg)
-    dp = Dispatcher(xui=xui, cfg=cfg, monitor=monitor)
+    intruders = Intruders(monitor.notify)  # 🚷 кто чужой пытался зайти
+    dp = Dispatcher(xui=xui, cfg=cfg, monitor=monitor, intruders=intruders, admin_ids=cfg.admin_ids)
 
-    guard = AdminOnly(cfg.admin_ids)
+    guard = AdminOnly(cfg.admin_ids, intruders)
     dp.message.outer_middleware(guard)
     dp.callback_query.outer_middleware(guard)
     pin = PinGuard()  # после проверки ID: создавать и менять — только по PIN
     dp.message.outer_middleware(pin)
     dp.callback_query.outer_middleware(pin)
+    dp.include_router(auth_router)
     dp.include_router(wizard_router)
     dp.include_router(router)
     dp.include_router(monitor_router)
