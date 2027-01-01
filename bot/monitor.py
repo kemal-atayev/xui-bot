@@ -386,7 +386,7 @@ def alerts_menu(m: Monitor) -> tuple[str, InlineKeyboardMarkup]:
              [B(text="⚙️ Пороги и время", callback_data="al:set")],
              [B(text="📊 Сводка сейчас", callback_data="al:sum"),
               B(text="🌍 Доступность", callback_data="al:reach")],
-             K.back()]
+             K.back("more")]
     text = ("🚨 <b>Тревоги</b>\nБот проверяет сервер и клиентов каждые 5 минут и сразу пишет сюда.\n\n"
             f"• Много трафика: больше {c['traffic_gb']} ГБ за час\n"
             f"• Блокировка: онлайн упал до нуля и {c['block_min']} мин никого\n"

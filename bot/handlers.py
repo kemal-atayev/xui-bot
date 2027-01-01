@@ -146,6 +146,12 @@ async def menu(cb: CallbackQuery, state: FSMContext) -> None:
     await edit(cb, MENU_TEXT, K.main_menu())
 
 
+@router.callback_query(F.data == "more")
+async def more(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await edit(cb, "⚙️ <b>Ещё</b>\nВыбери раздел:", K.more_menu())
+
+
 # ---------- кто онлайн ----------
 
 @router.callback_query(F.data == "online")
@@ -462,7 +468,7 @@ async def announce_ask(cb: CallbackQuery, xui: XUI, state: FSMContext) -> None:
                    f"Напиши новый текст сообщением (до {ANN_MAX} символов).\n"
                    "<code>{{EMAIL}}</code> заменится на имя клиента, например:\n"
                    "<code>Привет, {{EMAIL}}! Оплата до 5 числа. Вопросы — @kemal</code>",
-               K.kb(*rows, K.back()))
+               K.kb(*rows, K.back("more")))
 
 
 @router.message(StateFilter(Ann.text), F.text)
@@ -470,7 +476,7 @@ async def announce_typed(msg: Message, state: FSMContext, xui: XUI) -> None:
     text = msg.text.strip()
     if len(text) > ANN_MAX:
         await msg.answer(f"⚠️ Слишком длинно: {len(text)} символов, можно до {ANN_MAX}. Напиши короче:",
-                         reply_markup=K.kb(K.back()))
+                         reply_markup=K.kb(K.back("more")))
         return
     await state.update_data(ann=text)
     example = next((c.get("email") for c in await xui.clients() if c.get("email")), "siri")
@@ -479,7 +485,7 @@ async def announce_typed(msg: Message, state: FSMContext, xui: XUI) -> None:
                      "Опубликовать для всех? Панель перезапустится на пару секунд, VPN не отключится.",
                      reply_markup=K.kb([B(text="✅ Опубликовать", callback_data="ann!"),
                                         B(text="✏️ Другой текст", callback_data="ann")],
-                                       K.back("menu", "❌ Отмена")))
+                                       K.back("more", "❌ Отмена")))
 
 
 @router.callback_query(F.data == "ann!")

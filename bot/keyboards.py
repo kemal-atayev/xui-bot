@@ -20,11 +20,18 @@ def main_menu() -> InlineKeyboardMarkup:
          B(text="📋 Клиенты", callback_data="clients")],
         [B(text="🖥 Статус сервера", callback_data="status"),
          B(text="🔁 Перезапуск Xray", callback_data="restart?")],
+        [B(text="📜 История", callback_data="hist:0"),
+         B(text="⚙️ Ещё", callback_data="more")],
+    )
+
+
+def more_menu() -> InlineKeyboardMarkup:
+    return kb(
         [B(text="📢 Объявление в Happ", callback_data="ann"),
          B(text="🚨 Тревоги", callback_data="al")],
-        [B(text="📜 История", callback_data="hist:0"),
-         B(text="♻️ Корзина", callback_data="tr")],
-        [B(text="🔒 PIN-код", callback_data="pin:menu")],
+        [B(text="♻️ Корзина", callback_data="tr"),
+         B(text="🔒 PIN-код", callback_data="pin:menu")],
+        back(),
     )
 
 

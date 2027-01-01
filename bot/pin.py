@@ -187,7 +187,7 @@ class PinGuard(BaseMiddleware):
         await self._edit(cb.message,
                          f"🔒 <b>PIN-код</b>: {status}\n\n"
                          "Без PIN бот не открывает ничего, даже меню и список клиентов. "
-                         f"Через {IDLE // 60} минут без действий бот спросит его снова.", K.kb(*rows, K.back()))
+                         f"Через {IDLE // 60} минут без действий бот спросит его снова.", K.kb(*rows, K.back("more")))
         await cb.answer()
 
     async def on_pad(self, uid: int, cb: CallbackQuery, cmd: str) -> None:

@@ -144,7 +144,7 @@ async def show(cb: CallbackQuery, trash: Trash) -> None:
                callback_data=f"tr:{k}")] for k, v in sorted(trash.items.items(), reverse=True)[:50]]
     text = (f"♻️ <b>Корзина</b>\nУдалённые через бота хранятся {KEEP_DAYS} дней. Нажми, чтобы вернуть."
             if rows else "♻️ Корзина пуста")
-    await edit(cb, text, K.kb(*rows, K.back()))
+    await edit(cb, text, K.kb(*rows, K.back("more")))
 
 
 @router.callback_query(F.data.startswith("tr:"))
