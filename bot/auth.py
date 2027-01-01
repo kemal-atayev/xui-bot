@@ -7,12 +7,15 @@ import asyncio
 import html
 import logging
 import time
+from contextvars import ContextVar
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.types import CallbackQuery, Chat, ChatMemberUpdated, Message, TelegramObject, User
 
 log = logging.getLogger(__name__)
+
+ACTOR: ContextVar[str] = ContextVar("actor", default="бот")  # кто нажал кнопку — для 📜 истории
 
 REPEAT = 3600       # об одном и том же человеке — не чаще раза в час
 MAX_PER_HOUR = 20   # всего уведомлений в час: толпа ботов не должна завалить чат
@@ -85,6 +88,7 @@ class AdminOnly(BaseMiddleware):
         chat: Chat | None = data.get("event_chat")
         if chat and chat.type != "private":
             return None  # в группе ответ админу увидели бы все
+        ACTOR.set(f"@{user.username}" if user.username else user.full_name)
         return await handler(event, data)
 
 

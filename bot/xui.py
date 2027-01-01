@@ -25,6 +25,7 @@ class XUIError(Exception):
 class XUI:
     def __init__(self, base_url: str, api_token: str, verify_ssl: bool):
         self.base = base_url.rstrip("/")
+        self.history = None  # 📜 History: сюда пишется каждое изменение
         self.http = httpx.AsyncClient(
             verify=verify_ssl,
             timeout=20,
@@ -51,6 +52,10 @@ class XUI:
             raise XUIError(msg or f"Панель вернула ошибку на {path}")
         return data.get("obj")
 
+    def _record(self, text: str, email: str = "") -> None:
+        if self.history:
+            self.history.add(text, email)
+
     # ---------- инбаунды и клиенты ----------
 
     async def inbounds(self) -> list[dict]:
@@ -69,11 +74,13 @@ class XUI:
                 return c
         raise XUIError("Клиент не найден — обнови список")
 
-    async def add_client(self, client: dict, inbound_ids: list[int]) -> None:
+    async def add_client(self, client: dict, inbound_ids: list[int], record: str = "➕ Создан") -> None:
         await self._call("POST", "/clients/add", json={"client": client, "inboundIds": inbound_ids})
+        self._record(record, client["email"])
 
     async def delete_client(self, email: str) -> None:
         await self._call("POST", f"/clients/del/{_q(email)}")
+        self._record("🗑 Удалён", email)
 
     async def happ_link(self, rid: int) -> str:
         try:
@@ -88,7 +95,17 @@ class XUI:
 
     async def update_client(self, email: str, fields: dict) -> None:
         """Частичное обновление: передаём только меняемые поля, остальные панель сохранит."""
+        old = None
+        if self.history:
+            try:
+                old = next((c for c in await self.clients() if c.get("email") == email), None)
+            except (XUIError, httpx.HTTPError) as e:  # история не должна мешать самому изменению
+                log.warning("Прежние данные %s не получены: %s", email, e)
         await self._call("POST", f"/clients/update/{_q(email)}", json=fields)
+        if old:
+            self.history.updated(old, fields)
+        else:
+            self._record("✏️ Изменён", fields.get("email") or email)
 
     async def client_hwids(self, email: str) -> Any:
         """Устройства, обновлявшие подписку: модель, ОС, приложение, firstSeen/lastSeen (мс)."""
@@ -97,16 +114,19 @@ class XUI:
     async def block_hwid(self, email: str, hwid_id: int, blocked: bool) -> None:
         """Запрет устройству получать подписку. Уже скачанный ключ он НЕ отзывает."""
         await self._call("POST", f"/clients/hwids/{_q(email)}/{hwid_id}/block", json={"blocked": blocked})
+        self._record("🚫 Телефон заблокирован" if blocked else "✅ Телефон разблокирован", email)
 
     async def delete_hwid(self, email: str, hwid_id: int) -> None:
         """Убрать телефон из подписки: освобождает место под лимитом. Заблокированный сначала разблокировать."""
         await self._call("DELETE", f"/clients/hwids/{_q(email)}/{hwid_id}")
+        self._record("🗑 Телефон убран из подписки", email)
 
     async def client_ips(self, email: str) -> Any:
         return await self._call("POST", f"/clients/ips/{_q(email)}")
 
     async def reset_client_traffic(self, email: str) -> None:
         await self._call("POST", f"/clients/resetTraffic/{_q(email)}")
+        self._record("♻️ Трафик сброшен", email)
 
     async def set_client_traffic(self, email: str, up: int, down: int) -> None:
         await self._call("POST", f"/clients/updateTraffic/{_q(email)}", json={"upload": up, "download": down})
@@ -118,6 +138,7 @@ class XUI:
 
     async def restart_xray(self) -> None:
         await self._call("POST", "/server/restartXrayService")
+        self._record("🔁 Xray перезапущен")
 
     # ---------- настройки панели ----------
 
@@ -132,6 +153,7 @@ class XUI:
             raise XUIError(f"В панели нет настройки {key}")
         obj[key] = value
         await self._call("POST", "/setting/update", json=obj)
+        self._record("📢 Объявление в Happ изменено" if key == "subAnnounce" else f"⚙️ Настройка панели: {key}")
 
     async def restart_panel(self) -> None:
         """Перезапуск веб-части панели (Xray и подключения клиентов не трогает)."""

@@ -22,8 +22,9 @@ def main_menu() -> InlineKeyboardMarkup:
          B(text="🔁 Перезапуск Xray", callback_data="restart?")],
         [B(text="📢 Объявление в Happ", callback_data="ann"),
          B(text="🚨 Тревоги", callback_data="al")],
-        [B(text="♻️ Корзина", callback_data="tr"),
-         B(text="🔒 PIN-код", callback_data="pin:menu")],
+        [B(text="📜 История", callback_data="hist:0"),
+         B(text="♻️ Корзина", callback_data="tr")],
+        [B(text="🔒 PIN-код", callback_data="pin:menu")],
     )
 
 
@@ -44,6 +45,7 @@ def client_menu(rid: int, enabled: bool) -> InlineKeyboardMarkup:
          B(text="♻️ Сброс трафика", callback_data=f"rst?:{rid}")],
         [B(text="⏸ Выключить" if enabled else "▶️ Включить", callback_data=f"tog?:{rid}"),
          B(text="🗑 Удалить", callback_data=f"del?:{rid}")],
+        [B(text="📜 История", callback_data=f"histc:{rid}:0")],
         back("clients"),
     )
 

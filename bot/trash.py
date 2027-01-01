@@ -19,6 +19,7 @@ from . import devices
 from . import keyboards as K
 from .config import STATE_DIR
 from .handlers import edit, fmt_bytes, fmt_expiry, render_card
+from .history import History
 from .xui import XUI, XUIError
 
 log = logging.getLogger(__name__)
@@ -114,7 +115,7 @@ class Trash:
             inbounds = [i for i in rec.get("inboundIds") or [] if i in have]
             if not inbounds:
                 raise XUIError("Инбаунд этого клиента удалён из панели, вернуть некуда")
-            await xui.add_client(to_client(rec), inbounds)
+            await xui.add_client(to_client(rec), inbounds, "↩️ Возвращён из корзины")
             log.info("Возвращён из корзины: %s", email)
             note = "✅ Клиент возвращён. Ключ и Happ-ссылка прежние"
             t = rec.get("traffic") or {}
@@ -175,10 +176,11 @@ async def forget_ask(cb: CallbackQuery, trash: Trash) -> None:
 
 
 @router.callback_query(F.data.startswith("trx!:"))
-async def forget(cb: CallbackQuery, trash: Trash) -> None:
+async def forget(cb: CallbackQuery, trash: Trash, history: History) -> None:
     async with trash.lock:
-        trash.get(key_of(cb.data))
+        email = trash.get(key_of(cb.data))["client"]["email"]
         trash.remove(key_of(cb.data))
+    history.add("🗑 Удалён из корзины навсегда", email)
     await show(cb, trash)
 
 

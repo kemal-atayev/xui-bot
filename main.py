@@ -11,6 +11,8 @@ from bot.auth import AdminOnly, Intruders
 from bot.auth import router as auth_router
 from bot.config import load_config
 from bot.handlers import router
+from bot.history import History
+from bot.history import router as history_router
 from bot.monitor import Monitor
 from bot.monitor import router as monitor_router
 from bot.pin import PinGuard
@@ -27,11 +29,12 @@ async def main() -> None:
     cfg = load_config()
     bot = Bot(cfg.bot_token, default=DefaultBotProperties(parse_mode="HTML"))
     xui = XUI(cfg.xui_url, cfg.xui_api_token, cfg.xui_verify_ssl)
+    xui.history = history = History()  # 📜 каждое изменение в панели
 
     monitor = Monitor(bot, xui, cfg)
     intruders = Intruders(monitor.notify)  # 🚷 кто чужой пытался зайти
     dp = Dispatcher(xui=xui, cfg=cfg, monitor=monitor, intruders=intruders, admin_ids=cfg.admin_ids,
-                    trash=Trash())
+                    trash=Trash(), history=history)
 
     guard = AdminOnly(cfg.admin_ids, intruders)
     dp.message.outer_middleware(guard)
@@ -44,6 +47,7 @@ async def main() -> None:
     dp.include_router(router)
     dp.include_router(monitor_router)
     dp.include_router(trash_router)
+    dp.include_router(history_router)
 
     @dp.errors()
     async def on_error(event: ErrorEvent) -> None:
