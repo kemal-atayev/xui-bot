@@ -14,6 +14,8 @@ from bot.handlers import router
 from bot.monitor import Monitor
 from bot.monitor import router as monitor_router
 from bot.pin import PinGuard
+from bot.trash import Trash
+from bot.trash import router as trash_router
 from bot.wizard import router as wizard_router
 from bot.xui import XUI
 
@@ -28,7 +30,8 @@ async def main() -> None:
 
     monitor = Monitor(bot, xui, cfg)
     intruders = Intruders(monitor.notify)  # 🚷 кто чужой пытался зайти
-    dp = Dispatcher(xui=xui, cfg=cfg, monitor=monitor, intruders=intruders, admin_ids=cfg.admin_ids)
+    dp = Dispatcher(xui=xui, cfg=cfg, monitor=monitor, intruders=intruders, admin_ids=cfg.admin_ids,
+                    trash=Trash())
 
     guard = AdminOnly(cfg.admin_ids, intruders)
     dp.message.outer_middleware(guard)
@@ -40,6 +43,7 @@ async def main() -> None:
     dp.include_router(wizard_router)
     dp.include_router(router)
     dp.include_router(monitor_router)
+    dp.include_router(trash_router)
 
     @dp.errors()
     async def on_error(event: ErrorEvent) -> None:

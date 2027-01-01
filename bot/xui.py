@@ -108,6 +108,9 @@ class XUI:
     async def reset_client_traffic(self, email: str) -> None:
         await self._call("POST", f"/clients/resetTraffic/{_q(email)}")
 
+    async def set_client_traffic(self, email: str, up: int, down: int) -> None:
+        await self._call("POST", f"/clients/updateTraffic/{_q(email)}", json={"upload": up, "download": down})
+
     # ---------- сервер ----------
 
     async def server_status(self) -> dict:

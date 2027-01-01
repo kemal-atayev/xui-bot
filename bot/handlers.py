@@ -738,26 +738,6 @@ async def toggle_do(cb: CallbackQuery, xui: XUI) -> None:
     await render_card(cb, xui, rid)
 
 
-# ---------- удаление ----------
-
-@router.callback_query(F.data.startswith("del?:"))
-async def delete_ask(cb: CallbackQuery, xui: XUI) -> None:
-    rid = rid_of(cb.data)
-    c = await xui.client(rid)
-    await edit(cb, f"🗑 Удалить <b>{html.escape(c['email'])}</b> насовсем?\n"
-                   "Ссылка перестанет работать, это нельзя отменить.",
-               K.confirm("del", str(rid), cancel_to=f"c:{rid}"))
-
-
-@router.callback_query(F.data.startswith("del!:"))
-async def delete_do(cb: CallbackQuery, xui: XUI) -> None:
-    c = await xui.client(rid_of(cb.data))
-    await xui.delete_client(c["email"])
-    log.info("Удалён клиент %s", c["email"])
-    await edit(cb, f"🗑 Клиент <b>{html.escape(c['email'])}</b> удалён",
-               K.kb(K.back("clients", "📋 К клиентам"), K.back("menu", "🏠 Меню")))
-
-
 # ---------- сервер ----------
 
 @router.callback_query(F.data == "status")

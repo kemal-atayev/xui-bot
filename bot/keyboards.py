@@ -22,7 +22,8 @@ def main_menu() -> InlineKeyboardMarkup:
          B(text="🔁 Перезапуск Xray", callback_data="restart?")],
         [B(text="📢 Объявление в Happ", callback_data="ann"),
          B(text="🚨 Тревоги", callback_data="al")],
-        [B(text="🔒 PIN-код", callback_data="pin:menu")],
+        [B(text="♻️ Корзина", callback_data="tr"),
+         B(text="🔒 PIN-код", callback_data="pin:menu")],
     )
 
 
