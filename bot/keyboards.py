@@ -94,8 +94,7 @@ def hwid_menu(rid: int, hid: int, blocked: bool) -> InlineKeyboardMarkup:
         rows = [[B(text="✅ Разблокировать", callback_data=f"hwu!:{rid}:{hid}")]]
     else:
         rows = [[B(text="🗑 Убрать из подписки (освободить место)", callback_data=f"hwd!:{rid}:{hid}")],
-                [B(text="🚫 Отключить (запрет + новый ключ)", callback_data=f"hwb!:{rid}:{hid}:1")],
-                [B(text="🚫 Только запретить подписку", callback_data=f"hwb!:{rid}:{hid}:0")]]
+                [B(text="🚫 Отключить (запрет + новый ключ)", callback_data=f"hwb!:{rid}:{hid}:1")]]
     return kb(*rows, back(f"dev:{rid}"))
 
 

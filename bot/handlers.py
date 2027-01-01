@@ -603,16 +603,16 @@ async def hwid_ask(cb: CallbackQuery, xui: XUI) -> None:
                  "<b>🚫 Отключить</b> — устройству запрещается подписка, и клиенту выдаётся новый ключ (UUID). "
                  "Старый ключ сразу перестаёт работать, поэтому на этом устройстве VPN отключится.\n"
                  "⚠️ Остальным устройствам клиента нужно обновить подписку в Happ (потянуть список вниз), "
-                 "иначе у них тоже пропадёт VPN. У кого ключ вставлен ссылкой vless://, тем нужна новая ссылка.\n\n"
-                 "<b>Только запретить подписку</b> — без нового ключа. Устройство не сможет обновить подписку, "
-                 "но <b>уже скачанный ключ продолжит работать</b>.")
+                 "иначе у них тоже пропадёт VPN. У кого ключ вставлен ссылкой vless://, тем нужна новая ссылка.")
     await edit(cb, text, K.hwid_menu(rid, hid, bool(d.get("blocked"))))
 
 
 @router.callback_query(F.data.startswith("hwb!:"))
 async def hwid_block(cb: CallbackQuery, xui: XUI) -> None:
     rid, hid = hw_ids(cb.data)
-    rotate = cb.data.endswith(":1")
+    if not cb.data.endswith(":1"):  # «Только запретить подписку» из старых сообщений: ключ без спроса не меняем
+        await cb.answer("Этой кнопки больше нет. Открой 📱 Устройства → телефон → 🚫 Отключить", show_alert=True)
+        return
     c = await xui.client(rid)
     d = await devices.find(xui, c["email"], hid)
     if d is None:
@@ -622,10 +622,6 @@ async def hwid_block(cb: CallbackQuery, xui: XUI) -> None:
     # В списках устройства больше не будет, поэтому вернуть его можно кнопкой под этим сообщением
     markup = K.kb([B(text="↩️ Разблокировать", callback_data=f"hwu!:{rid}:{hid}")], K.back(f"dev:{rid}"))
     log.info("Заблокировано устройство %s (id %s) у %s", d.get("deviceModel"), hid, c["email"])
-    if not rotate:
-        await edit(cb, f"🚫 {devices.label(d)} заблокировано для подписки.\n"
-                       "Уже скачанный ключ на нём продолжит работать.", markup)
-        return
     # Сначала запрет, потом новый ключ: иначе устройство успело бы скачать новый ключ
     await xui.update_client(c["email"], {"id": str(uuid.uuid4())})
     log.info("UUID изменён: %s", c["email"])
